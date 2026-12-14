@@ -543,7 +543,7 @@ def info_data(df: pd.DataFrame, frame: str, n_traces: int, scheme: str) -> str:
 
 
 INDICATORS = {
-    "bb": "ボリンジャーバンド(20,±2σ)",
+    "bb": "ボリンジャーバンド(20,±1σ/±2σ)",
     "env": "エンベロープ(25,±3%)",
     "ichi": "一目均衡表",
     "macd": "MACD(12,26,9)",
@@ -596,9 +596,12 @@ def build_chart(df, symbol, cfg, ma_specs, frame="日足", opts=()):
     x_end = df.index[-1]
     if "bb" in opts:
         mid, sd = close.rolling(20).mean(), close.rolling(20).std(ddof=0)
-        for nm, y, show in (("BB+2σ", mid + 2 * sd, True), ("BB-2σ", mid - 2 * sd, False)):
+        for nm, y, show, w in (
+            ("BB+2σ", mid + 2 * sd, True, 1.2), ("BB-2σ", mid - 2 * sd, False, 1.2),
+            ("BB+1σ", mid + sd, False, 0.8), ("BB-1σ", mid - sd, False, 0.8),
+        ):
             fig.add_trace(go.Scatter(x=df.index, y=y, mode="lines", name=nm, legendgroup="bb", showlegend=show,
-                                     line=dict(color="#22d3ee", width=1.2, dash="dot")), row=1, col=1)
+                                     line=dict(color="#22d3ee", width=w, dash="dot")), row=1, col=1)
     if "env" in opts:
         base = close.rolling(25).mean()
         for nm, y, show in (("ENV+3%", base * 1.03, True), ("ENV-3%", base * 0.97, False)):
