@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <title>Claude working effect</title>
+    <link rel="stylesheet" href="claude-working.css">
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f0eee6; }
+    </style>
+  </head>
+  <body>
+    <div class="claude-working" role="status" aria-live="polite">
+      <svg class="claude-spark" viewBox="0 0 24 24" aria-hidden="true">
+        <g stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <path d="M12 2v6M12 16v6M2 12h6M16 12h6M5 5l4 4M15 15l4 4M19 5l-4 4M9 15l-4 4"/>
+        </g>
+      </svg>
+      <span class="claude-label" id="label">考え中</span>
+      <span class="claude-dots"><i></i><i></i><i></i></span>
+    </div>
+    <script>
+      // 状態テキストを順番に切り替える
+      const words = ["考え中", "コードを読んでいます", "ファイルを編集中", "テストを実行中", "仕上げ中"];
+      const label = document.getElementById("label");
+      let i = 0;
+      setInterval(() => { i = (i + 1) % words.length; label.textContent = words[i]; }, 2400);
+    </script>
+  </body>
+</html>

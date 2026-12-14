@@ -1,0 +1,60 @@
+/* Claude working effect */
+.claude-working {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 22px;
+  border-radius: 999px;
+  background: #faf9f5;
+  border: 1px solid #e8e6dc;
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  box-shadow: 0 4px 18px rgba(217, 119, 87, 0.12);
+}
+
+/* 回転しながら脈打つスパーク */
+.claude-spark {
+  width: 28px;
+  height: 28px;
+  color: #d97757;
+  animation: spark-spin 3s linear infinite, spark-pulse 1.6s ease-in-out infinite;
+  filter: drop-shadow(0 0 6px rgba(217, 119, 87, 0.55));
+}
+@keyframes spark-spin { to { rotate: 360deg; } }
+@keyframes spark-pulse {
+  0%, 100% { scale: 0.85; }
+  50%      { scale: 1.15; }
+}
+
+/* 光が流れるテキスト */
+.claude-label {
+  font-size: 18px;
+  font-weight: 600;
+  background: linear-gradient(90deg, #8a8a80 0%, #8a8a80 35%, #d97757 50%, #8a8a80 65%, #8a8a80 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: label-shimmer 2.2s linear infinite;
+}
+@keyframes label-shimmer {
+  from { background-position: 100% 0; }
+  to   { background-position: -100% 0; }
+}
+
+/* 跳ねるドット */
+.claude-dots { display: inline-flex; gap: 4px; }
+.claude-dots i {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #d97757;
+  animation: dot-bounce 1.2s ease-in-out infinite;
+}
+.claude-dots i:nth-child(2) { animation-delay: 0.15s; }
+.claude-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes dot-bounce {
+  0%, 60%, 100% { translate: 0 0; opacity: 0.4; }
+  30%           { translate: 0 -6px; opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .claude-spark, .claude-label, .claude-dots i { animation: none; }
+}
