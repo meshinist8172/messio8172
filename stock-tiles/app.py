@@ -189,7 +189,7 @@ a.tile:hover{border-color:rgba(255,255,255,.35)}
  background:conic-gradient(from var(--a),transparent 0 62%,var(--run) 100%);
  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
  -webkit-mask-composite:xor;mask-composite:exclude;
- animation:run 3.3333s linear 3,runfade 10s linear 1 forwards}
+ animation:run 1.0667s linear 9.375,runfade 10s linear 1 forwards}
 @media (prefers-reduced-motion: reduce){.tile.flash,.tile.flash::after{animation:none}}
 a.back{display:inline-block;margin:0 0 8px;padding:6px 12px;border:1px solid #3a4150;border-radius:8px;
  color:#e8ebf0 !important;text-decoration:none !important;font-size:14px}
