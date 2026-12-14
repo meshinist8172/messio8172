@@ -542,7 +542,30 @@ def info_data(df: pd.DataFrame, frame: str, n_traces: int, scheme: str) -> str:
 
 
 
-def build_chart(df, symbol, cfg, ma_specs):
+INDICATORS = {
+    "bb": "ボリンジャーバンド(20,±2σ)",
+    "env": "エンベロープ(25,±3%)",
+    "ichi": "一目均衡表",
+    "macd": "MACD(12,26,9)",
+}
+ICHI_SHIFT = 26
+
+
+def future_index(df: pd.DataFrame, frame: str, n: int):
+    """一目均衡表の先行スパン用に、最終足より先の日時をn本つくる（日中足は未対応=None）。"""
+    last = df.index[-1]
+    if frame == "日足":
+        return pd.bdate_range(last + pd.Timedelta(days=1), periods=n)
+    if frame == "週足":
+        return pd.date_range(last + pd.Timedelta(days=7), periods=n, freq="7D")
+    if frame == "月足":
+        return pd.date_range(last + pd.offsets.MonthBegin(1), periods=n, freq="MS")
+    if frame == "年足":
+        return pd.date_range(last + pd.offsets.YearBegin(1), periods=n, freq="YS")
+    return None
+
+
+def build_chart(df, symbol, cfg, ma_specs, frame="日足", opts=()):
     """トレース順: 0=ローソク足 1=ライン 2..=移動平均 最後=出来高。
     種類・移動平均の切り替えはチャート内（ブラウザ側）で完結する。"""
     is_crypto = symbol.endswith("-USD")
@@ -551,7 +574,12 @@ def build_chart(df, symbol, cfg, ma_specs):
     df = df.copy()
     df.index = _naive(df.index)  # 取引所の現地時刻のまま表示する
 
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=[0.76, 0.24])
+    use_macd = "macd" in opts
+    chart_h = 800 if use_macd else 680
+    if use_macd:
+        fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=[0.58, 0.16, 0.26])
+    else:
+        fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=[0.76, 0.24])
     fig.add_trace(go.Candlestick(
         x=df.index, open=df["Open"], high=df["High"], low=df["Low"], close=df["Close"],
         increasing_line_color=up_c, increasing_fillcolor=up_c,
@@ -564,6 +592,58 @@ def build_chart(df, symbol, cfg, ma_specs):
     ), row=1, col=1)
     for name, x, y, color, vis in ma_specs:
         fig.add_trace(go.Scatter(x=x, y=y, mode="lines", line=dict(color=color, width=1.4), name=name, visible=vis), row=1, col=1)
+    close = df["Close"]
+    x_end = df.index[-1]
+    if "bb" in opts:
+        mid, sd = close.rolling(20).mean(), close.rolling(20).std(ddof=0)
+        for nm, y, show in (("BB+2σ", mid + 2 * sd, True), ("BB-2σ", mid - 2 * sd, False)):
+            fig.add_trace(go.Scatter(x=df.index, y=y, mode="lines", name=nm, legendgroup="bb", showlegend=show,
+                                     line=dict(color="#22d3ee", width=1.2, dash="dot")), row=1, col=1)
+    if "env" in opts:
+        base = close.rolling(25).mean()
+        for nm, y, show in (("ENV+3%", base * 1.03, True), ("ENV-3%", base * 0.97, False)):
+            fig.add_trace(go.Scatter(x=df.index, y=y, mode="lines", name=nm, legendgroup="env", showlegend=show,
+                                     line=dict(color="#f472b6", width=1.2, dash="dash")), row=1, col=1)
+    if "ichi" in opts:
+        hi, lo = df["High"], df["Low"]
+        tenkan = (hi.rolling(9).max() + lo.rolling(9).min()) / 2
+        kijun = (hi.rolling(26).max() + lo.rolling(26).min()) / 2
+        span_a = (tenkan + kijun) / 2
+        span_b = (hi.rolling(52).max() + lo.rolling(52).min()) / 2
+        fut = future_index(df, frame, ICHI_SHIFT)
+        if fut is not None:      # 先行スパンは26本先に描く
+            xs = df.index.append(fut)
+            a = pd.concat([span_a, pd.Series([float("nan")] * len(fut))]).shift(0).to_numpy()
+            b = pd.concat([span_b, pd.Series([float("nan")] * len(fut))]).to_numpy()
+            ya = pd.Series(a).shift(ICHI_SHIFT).to_numpy()
+            yb = pd.Series(b).shift(ICHI_SHIFT).to_numpy()
+            x_end = fut[-1]
+        else:
+            xs = df.index
+            ya, yb = span_a.shift(ICHI_SHIFT).to_numpy(), span_b.shift(ICHI_SHIFT).to_numpy()
+        fig.add_trace(go.Scatter(x=df.index, y=tenkan, mode="lines", name="転換線", legendgroup="ichi",
+                                 line=dict(color="#f87171", width=1.2)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=df.index, y=kijun, mode="lines", name="基準線", legendgroup="ichi",
+                                 line=dict(color="#60a5fa", width=1.2)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=xs, y=ya, mode="lines", name="先行スパン1", legendgroup="ichi",
+                                 line=dict(color="rgba(52,211,153,.7)", width=0.8)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=xs, y=yb, mode="lines", name="先行スパン2", legendgroup="ichi",
+                                 line=dict(color="rgba(248,113,113,.7)", width=0.8),
+                                 fill="tonexty", fillcolor="rgba(148,163,184,.18)"), row=1, col=1)
+        fig.add_trace(go.Scatter(x=df.index[:-ICHI_SHIFT], y=close.iloc[ICHI_SHIFT:].to_numpy(), mode="lines",
+                                 name="遅行スパン", legendgroup="ichi",
+                                 line=dict(color="#c084fc", width=1.2)), row=1, col=1)
+    if use_macd:
+        ema12, ema26 = close.ewm(span=12, adjust=False).mean(), close.ewm(span=26, adjust=False).mean()
+        macd = ema12 - ema26
+        sig = macd.ewm(span=9, adjust=False).mean()
+        hist = macd - sig
+        fig.add_trace(go.Bar(x=df.index, y=hist, name="ヒストグラム", showlegend=False,
+                             marker_color=[up_c if v >= 0 else down_c for v in hist.fillna(0)]), row=3, col=1)
+        fig.add_trace(go.Scatter(x=df.index, y=macd, mode="lines", name="MACD", showlegend=False,
+                                 line=dict(color="#7aa2ff", width=1.3)), row=3, col=1)
+        fig.add_trace(go.Scatter(x=df.index, y=sig, mode="lines", name="シグナル", showlegend=False,
+                                 line=dict(color="#f5c542", width=1.3)), row=3, col=1)
     colors = [up_c if c >= o else down_c for o, c in zip(df["Open"], df["Close"])]
     fig.add_trace(go.Bar(x=df.index, y=df["Volume"], marker_color=colors, name="出来高", showlegend=False), row=2, col=1)
 
@@ -582,9 +662,11 @@ def build_chart(df, symbol, cfg, ma_specs):
     if n and len(df) > n:
         win = df.iloc[-n:]
         pad = (win.index[-1] - win.index[0]) * 0.03 + pd.Timedelta(seconds=1)
-        fig.update_xaxes(range=[win.index[0], win.index[-1] + pad])
+        fig.update_xaxes(range=[win.index[0], max(win.index[-1] + pad, x_end + pad) if x_end > win.index[-1] else win.index[-1] + pad])
     else:
         win = df
+        if x_end > df.index[-1]:
+            fig.update_xaxes(range=[df.index[0], x_end + (x_end - df.index[0]) * 0.02])
     lo, hi = float(win["Low"].min()), float(win["High"].max())
     m = (hi - lo) * 0.06 or hi * 0.05
     fig.update_yaxes(range=[lo - m, hi + m], row=1, col=1)
@@ -595,7 +677,7 @@ def build_chart(df, symbol, cfg, ma_specs):
     fig.update_yaxes(showspikes=True, spikethickness=1, spikecolor="#8a93a3", spikedash="dot",
                      side="right", fixedrange=False)
     fig.update_layout(
-        template="plotly_dark", height=680, margin=dict(l=8, r=8, t=40, b=8),
+        template="plotly_dark", height=chart_h, margin=dict(l=8, r=8, t=40, b=8),
         dragmode="pan", hovermode="x",
         legend=dict(orientation="h", y=1.0, x=1, xanchor="right", yanchor="bottom"),
         newshape=dict(line=dict(color="#f5c542", width=2), fillcolor="rgba(245,197,66,0.12)"),
@@ -652,7 +734,11 @@ def detail(symbol: str):
     if df.empty:
         st.warning("チャートデータを取得できませんでした（市場が閉まっている、または銘柄コードの誤りの可能性があります）。")
         return
-    fig = build_chart(df, symbol, cfg, make_ma_specs(frame, df, symbol))
+    st.caption("オプション表示（オン／オフ）")
+    ocols = st.columns(len(INDICATORS))
+    opts = tuple(k for (k, label), c in zip(INDICATORS.items(), ocols) if c.checkbox(label, key=f"opt_{k}"))
+    fig = build_chart(df, symbol, cfg, make_ma_specs(frame, df, symbol), frame, opts)
+    chart_h = fig.layout.height
     config = {
         "scrollZoom": True,
         "displaylogo": False,
@@ -663,14 +749,14 @@ def detail(symbol: str):
     info_js = INFO_JS.replace("__DATA__", info_data(df, frame, len(fig.data), scheme))
     chart_html = fig.to_html(
         full_html=False, include_plotlyjs="cdn", config=config, post_script=[UNDO_JS, info_js],
-        default_width="100%", default_height="680px",
+        default_width="100%", default_height=f"{chart_h}px",
     )
     # 情報枠はチャートより前に置く（チャートの描画後にスクリプトが枠を探すため）
     page = CHART_WRAP + INFO_CSS + '<div id="chartbox">' + INFO_BOX + chart_html + "</div>"
     if hasattr(st, "iframe"):       # 新しいStreamlit
-        st.iframe(page, height=770)
+        st.iframe(page, height=chart_h + 90)
     else:                           # 古いStreamlit
-        components.html(page, height=770, scrolling=False)
+        components.html(page, height=chart_h + 90, scrolling=False)
     notes = {
         "1分": "1分足はYahoo側の制限で直近約5営業日分です。",
         "5分": "5分足はYahoo側の制限で直近約1ヶ月分です。",
