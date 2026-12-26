@@ -20,3 +20,9 @@ streamlit run app.py
 ## 注意
 - データは yfinance 経由で、日本株は約20分遅れです。
 - チャート描画に Plotly を CDN から読み込むため、インターネット接続が必要です。
+
+## 株価アラート(スマホ通知)
+`alerts.csv`(code,level,memo)の価格の±3%以内に入ると通知します。
+1. スマホに無料アプリ「ntfy」を入れ、推測されにくいトピック名(例: messio-stock-8x2k)を購読
+2. `notify.txt` にそのトピック名だけを書く
+3. `python price_alert.py --test` でテスト → `python price_alert.py` で常時監視
